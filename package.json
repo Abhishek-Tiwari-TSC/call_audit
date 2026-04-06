@@ -1,10 +1,14 @@
 {
+  "name": "call-audit",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "concurrently \"npm run server\" \"npm run client\"",
+    "server": "npm start --prefix server",
+    "client": "npm start --prefix client",
+    "build": "npm install --prefix client && npm run build --prefix client"
+  },
   "devDependencies": {
     "concurrently": "^9.2.1"
-  },
-  "scripts": {
-    "start": "concurrently \"npm run server\" \"npm run client\"",
-    "server": "npm start --prefix server",
-    "client": "npm start --prefix client"
   }
 }
