@@ -27,8 +27,9 @@ function App() {
   const [error, setError] = useState(null);
   const [serverStatus, setServerStatus] = useState(null);
 
+  // Check server health on mount
   useEffect(() => {
-    fetch("/api/health")
+    fetch(`${process.env.REACT_APP_API_URL}/api/health`)
       .then((r) => r.json())
       .then((data) => setServerStatus(data))
       .catch(() => setServerStatus({ status: "offline" }));
@@ -79,20 +80,23 @@ function App() {
 
     const newResults = [];
 
-    for (let i = 0; i < queue.length; i++) {
-      const item = queue[i];
-      setCurrentFile(item.file.name);
-      setProgress({ done: i, total: queue.length });
+    try {
+      for (let i = 0; i < queue.length; i++) {
+        const item = queue[i];
+        setCurrentFile(item.file.name);
+        setProgress({ done: i, total: queue.length });
 
-      const formData = new FormData();
-      formData.append("audio", item.file);
-      formData.append("lead_source", item.leadSource);
+        const formData = new FormData();
+        formData.append("audio", item.file);
+        formData.append("lead_source", item.leadSource);
 
-      try {
-        const response = await fetch("/api/analyze", {
-          method: "POST",
-          body: formData,
-        });
+        const response = await fetch(
+          `${process.env.REACT_APP_API_URL}/api/analyze`,
+          {
+            method: "POST",
+            body: formData,
+          }
+        );
 
         const data = await response.json();
 
@@ -105,22 +109,30 @@ function App() {
           ...data,
           timestamp: new Date().toLocaleString("en-IN"),
         });
-      } catch (err) {
-        newResults.push({
-          id: item.id,
-          file: { name: item.file.name, size: "—" },
-          lead_source: item.leadSource,
-          error: err.message,
-          timestamp: new Date().toLocaleString("en-IN"),
-        });
       }
-    }
+    } catch (err) {
+      // Record the failed file
+      const failedIndex = newResults.length;
+      const failedItem = queue[failedIndex];
 
-    setResults((prev) => [...newResults, ...prev]);
-    setQueue([]);
-    setProcessing(false);
-    setCurrentFile(null);
-    setProgress({ done: 0, total: 0 });
+      newResults.push({
+        id: failedItem?.id || `error-${Date.now()}`,
+        file: {
+          name: failedItem?.file?.name || "Unknown File",
+          size: "—"
+        },
+        lead_source: failedItem?.leadSource || "",
+        error: err.message,
+        timestamp: new Date().toLocaleString("en-IN"),
+      });
+    } finally {
+      // Always update results and cleanup
+      setResults((prev) => [...newResults, ...prev]);
+      setQueue([]);
+      setProcessing(false);
+      setCurrentFile(null);
+      setProgress({ done: 0, total: 0 });
+    }
   };
 
   // Export results as CSV
@@ -132,11 +144,14 @@ function App() {
     }
 
     try {
-      const response = await fetch("/api/export-csv", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ results: validResults }),
-      });
+      const response = await fetch(
+        `${process.env.REACT_APP_API_URL}/api/export-csv`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ results: validResults }),
+        }
+      );
 
       if (!response.ok) {
         throw new Error("CSV export failed");
@@ -204,7 +219,7 @@ function App() {
           </div>
         )}
 
-        {/* Error */}
+        {/* Error Banner */}
         {error && (
           <div className="error-banner">
             <span className="error-icon">⚠</span>
@@ -213,7 +228,7 @@ function App() {
           </div>
         )}
 
-        {/* Results */}
+        {/* Results Section */}
         {results.length > 0 && (
           <div className="results-section">
             <div className="results-header">
@@ -224,7 +239,11 @@ function App() {
                 </p>
               </div>
               <div className="results-actions">
-                <button onClick={exportCSV} className="export-btn" disabled={successCount === 0}>
+                <button
+                  onClick={exportCSV}
+                  className="export-btn"
+                  disabled={successCount === 0}
+                >
                   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
                     <polyline points="7 10 12 15 17 10" />
